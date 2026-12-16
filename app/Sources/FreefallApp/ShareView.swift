@@ -11,7 +11,7 @@ struct ShareConsent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(state.disclosureText)
+            Text(L10n.disclosureText(recipients: state.shownRecipients, voiceLocal: state.voiceStaysLocal, memoryOn: state.companion.memoryEnabled))
                 .font(T.body).foregroundStyle(P.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -30,9 +30,9 @@ struct ShareConsent: View {
                     .accessibilityLabel(zh("App to share"))
                 }
                 .padding(.bottom, 6)
-                Text(state.sendingText).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
+                Text(L10n.sendingText(capture: state.captureMode, targetApp: state.sharedApp, recipients: state.recipients(includeLive: state.live), active: state.menuBarActivity.isActive, voiceLocal: state.voiceStaysLocal)).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
             } else {
-                Text(Disclosure.privateModeHint).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
+                Text(L10n.privateModeHint).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
             }
             HStack(spacing: 10) {
                 Button(zh("I understand")) {

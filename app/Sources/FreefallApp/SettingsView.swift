@@ -143,10 +143,10 @@ struct SettingsView: View {
             LabeledContent(zh("Stop")) { Text(zh("Esc twice, always on")).foregroundStyle(P.ink2) }
             VStack(alignment: .leading, spacing: 4) {
                 Picker(zh("Pointer tolerance"), selection: $state.pointerTolerance) {
-                    ForEach(PointerTolerance.allCases, id: \.self) { Text($0.title).tag($0) }
+                    ForEach(PointerTolerance.allCases, id: \.self) { Text(L10n.pointerToleranceTitle($0)).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Text(state.pointerTolerance.note + " Used in Drive and Dry-run.").font(T.callout).foregroundStyle(P.ink2)
+                Text(L10n.pointerToleranceNote(state.pointerTolerance)).font(T.callout).foregroundStyle(P.ink2)
             }
         }
     }
@@ -161,7 +161,7 @@ struct SettingsView: View {
                 }
             }
             if let note = state.brainNote {
-                Text(note).font(T.callout).foregroundStyle(P.ink2).textSelection(.enabled)
+                Text(L10n.localizeNotice(note)).font(T.callout).foregroundStyle(P.ink2).textSelection(.enabled)
             }
             Toggle(isOn: $state.autoStartBrain) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -178,19 +178,22 @@ struct SettingsView: View {
                         if let acct = BrainLaunch.provider(named: name).keyAccount {
                             keyAccount = acct
                         }
+                        inlineKeyDraft = KeychainDraft()
                         state.brainSettingsChanged()
                     })) {
                         ForEach(BrainLaunch.providers, id: \.name) { Text(L10n.providerName($0.name)).tag($0.name) }
-                    }.labelsHidden().frame(width: 145)
-                    TextField("输入模型 ID", text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(minWidth: 160, maxWidth: 210)
+                    }.labelsHidden().frame(width: 155)
+                    TextField("", text: $state.model, prompt: Text("输入模型 ID"))
+                        .labelsHidden().font(T.mono).textFieldStyle(.roundedBorder).frame(minWidth: 160, maxWidth: 220)
                         .onSubmit { state.brainSettingsChanged() }
                 }
             }
             if !BrainLaunch.provider(named: state.provider).scripted && state.currentVendor != "chatgpt" {
                 LabeledContent("自定义 Base URL") {
                     HStack(spacing: 6) {
-                        TextField(L10n.defaultBaseURLPlaceholder(for: state.currentVendor), text: $state.currentBaseURL)
-                            .font(T.mono).textFieldStyle(.roundedBorder).frame(minWidth: 220, maxWidth: 300)
+                        TextField("", text: $state.currentBaseURL,
+                                  prompt: Text(L10n.defaultBaseURLPlaceholder(for: state.currentVendor)))
+                            .labelsHidden().font(T.mono).textFieldStyle(.roundedBorder).frame(minWidth: 230, maxWidth: 320)
                             .onSubmit { state.brainSettingsChanged() }
                         Button("应用") { state.brainSettingsChanged() }
                     }
@@ -206,6 +209,29 @@ struct SettingsView: View {
                                 .font(T.callout).foregroundStyle(P.ink2)
                         }
                     }
+                }
+            }
+            if let acct = BrainLaunch.provider(named: state.provider).keyAccount {
+                LabeledContent("API 密钥") {
+                    if KeychainStore.has(account: acct) && !inlineKeyDraft.replacing {
+                        HStack(spacing: 8) {
+                            Text("已保存 (\(acct))").font(T.caption).foregroundStyle(P.landed)
+                            Button(zh("Replace")) { inlineKeyDraft.beginReplacement() }
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            SecureField("", text: $inlineKeyDraft.value, prompt: Text("粘贴 \(acct)"))
+                                .labelsHidden().font(T.mono).textFieldStyle(.roundedBorder).frame(minWidth: 210, maxWidth: 280)
+                            Button(zh("Save")) {
+                                if inlineKeyDraft.save(using: { KeychainStore.save($0, account: acct) }) {
+                                    state.keySaved(account: acct)
+                                }
+                            }.disabled(!inlineKeyDraft.canSave)
+                        }
+                    }
+                }
+                if inlineKeyDraft.saveFailed {
+                    Text(zh("Could not save to Keychain. Try again.")).font(T.callout).foregroundStyle(.red)
                 }
             }
             ChatGPTPlanRow(state: state)
@@ -227,6 +253,7 @@ struct SettingsView: View {
         }
     }
 
+    @ViewState var inlineKeyDraft = KeychainDraft()
     @ViewState var keyDraft = KeychainDraft()
     @ViewState var keyAccount = "OPENAI_API_KEY"
 
@@ -246,7 +273,8 @@ struct SettingsView: View {
                     }
                 } else {
                     HStack {
-                        SecureField(zh("Paste the key"), text: $keyDraft.value)
+                        SecureField("", text: $keyDraft.value, prompt: Text(zh("Paste the key")))
+                            .labelsHidden().font(T.mono).textFieldStyle(.roundedBorder)
                         Button(zh("Save")) {
                             if keyDraft.save(using: { KeychainStore.save($0, account: keyAccount) }) {
                                 state.keySaved(account: keyAccount)
@@ -281,17 +309,23 @@ struct SettingsView: View {
                         ForEach(Self.appChoices(state.privateApp), id: \.self) { Text($0).tag($0) }
                     }
                 }
-                Text(state.sendingText + ".").font(T.callout).foregroundStyle(P.ink2)
+                Text(L10n.sendingText(capture: state.captureMode, targetApp: state.privateApp,
+                                      recipients: state.shownRecipients, active: false,
+                                      voiceLocal: state.voiceLocal) + "。")
+                    .font(T.callout).foregroundStyle(P.ink2)
                 Text(state.captureMode == .screen
                      ? zh("Every window on the display you are using streams to the model while Freefall runs, plus your voice and the text of the app you are using.")
                      : zh("Only that app's windows are sent; everything else is blacked out, and Freefall reads and acts in that app only."))
                     .font(T.callout).foregroundStyle(P.ink2)
                 if state.companion.memoryEnabled {
-                    Text(state.shownRecipients.isEmpty ? Disclosure.memoryLocal : Disclosure.memorySent)
+                    Text(state.shownRecipients.isEmpty
+                         ? "任务记忆仅保存在本机 ~/.freefall，不会上传。"
+                         : "任务记忆已开启：每次请求会附带简短摘要（原始记录仅存于本机 ~/.freefall）。")
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
                 if appNotes.answer.enabled, !appNotes.answer.apps.isEmpty {
-                    Text(Disclosure.appNotesLine(recipient: state.notesRecipient))
+                    Text(state.notesRecipient.map { "单应用规则仅在操作该应用时随请求发送给 \($0 == "Custom API" ? "自定义接口" : $0)。" }
+                         ?? "单应用规则仅保存在本机。")
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
             }
@@ -352,7 +386,7 @@ struct SettingsView: View {
                         state.companion.open = s
                     }
                 }
-                if let note = state.openShortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
+                if let note = state.openShortcutNote { Text(L10n.localizeNotice(note)).font(T.callout).foregroundStyle(P.cutaway) }
                 LabeledContent(zh("Stop everything")) { Keycap(text: "Esc Esc") }
                 LabeledContent(zh("Also stop with")) {
                     ShortcutRecorder(current: state.companion.stop, others: [state.companion.talk, state.companion.open],
@@ -361,7 +395,7 @@ struct SettingsView: View {
                     }
                 }
                 LabeledContent(zh("Confirm / cancel")) { HStack { Keycap(text: "Return"); Keycap(text: "Esc") } }
-                if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
+                if let note = state.shortcutNote { Text(L10n.localizeNotice(note)).font(T.callout).foregroundStyle(P.cutaway) }
                 Text(zh("Esc twice always stops everything and cannot be changed. Shortcuts macOS already uses (Spotlight, screenshots, app switching and others) are refused."))
                     .font(T.callout).foregroundStyle(P.ink2)
                 if state.companion.talk != .defaultTalk {
@@ -515,7 +549,8 @@ struct SettingsView: View {
         Section(header: FormHeader(zh("Notes for one app"))) {
             Text(zh("Instructions the model follows in one app only, such as how to sign emails in your mail app. An app's notes are sent only with requests while that app is the one Freefall works in or the one in front, never for other apps. They never turn confirmations off."))
                 .font(T.callout).foregroundStyle(P.ink2)
-            Text(Disclosure.appNotesLine(recipient: state.notesRecipient)).font(T.callout).foregroundStyle(P.ink2)
+            Text(state.notesRecipient.map { "单应用规则仅在操作该应用时随请求发送给 \($0 == "Custom API" ? "自定义接口" : $0)。" }
+                 ?? "单应用规则仅保存在本机。").font(T.callout).foregroundStyle(P.ink2)
             if !appNotes.answer.enabled {
                 Text(zh("Notes are off in the brain's config (app_notes = false), so none are sent."))
                     .font(T.callout).foregroundStyle(P.ink3)

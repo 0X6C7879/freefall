@@ -88,7 +88,7 @@ enum L10n {
         "Start the brain automatically": "自动启动本地大脑服务",
         "When nothing answers at a local brain URL, Freefall starts one with your model and keys.": "当本地大脑地址未响应时，自动按你配置的模型、Base URL 和密钥启动。",
         "Provider and model": "服务商与模型",
-        "API keys": "API 密钥",
+        "API keys": "API 密钥管理",
         "Key": "密钥变量",
         "Saved in Keychain": "已保存在系统钥匙串",
         "Replace": "替换",
@@ -187,7 +187,7 @@ enum L10n {
         "Listening and watching": "正在持续聆听并看屏",
         "Talk while it watches and acts": "边说边看屏并实时操作",
         "The Demo model always runs as a dry run (or Guide): it plans and clicks nothing.": "演示模型仅支持预演或指引模式，只规划步骤，不会真的点击。",
-        "What happened": "发生错误",
+        "What happened": "系统提示",
         "Answer": "回复",
         "Dismiss": "关闭",
         "Copy": "复制",
@@ -283,6 +283,128 @@ enum L10n {
         case "openai-compatible": return "例如：https://your-relay.com/v1"
         default: return "留空使用默认地址"
         }
+    }
+
+    // MARK: - PointerTolerance
+
+    static func pointerToleranceTitle(_ t: PointerTolerance) -> String {
+        switch t {
+        case .sensitive: return "灵敏"
+        case .standard: return "标准"
+        case .assistive: return "辅助设备"
+        }
+    }
+
+    static func pointerToleranceNote(_ t: PointerTolerance) -> String {
+        switch t {
+        case .sensitive: return "鼠标轻微移动就会立即停止任务（仅在接管键鼠与预演模式生效）。"
+        case .standard: return "鼠标短距离移动即停止任务（仅在接管键鼠与预演模式生效）。"
+        case .assistive: return "适配手柄、头控等辅助指针：忽略轻微抖动，主动大幅移动时停止任务。"
+        }
+    }
+
+    // MARK: - ChatGPT Plan
+
+    static let chatGPTExplainer =
+        "通过本机已登录的 Codex CLI 使用你的 ChatGPT 订阅进行规划，无需 API Key；Freefall 仅调用 CLI，不会读取你的登录凭证。"
+
+    static func chatGPTSummary(_ s: ChatGPTPlan.SignIn) -> String {
+        switch s {
+        case .unchecked: return "正在检测 Codex CLI…"
+        case .missing: return "未检测到 Codex CLI。如需使用，请先安装并在终端运行 codex login。"
+        case .chatgpt: return "已检测到 Codex CLI，且已使用 ChatGPT 账号登录。"
+        case .apiKey: return "Codex 当前使用的是 API Key 登录，请运行 codex login 并选择 ChatGPT 登录。"
+        case .signedOut: return "已检测到 Codex CLI，但尚未登录。请在终端运行 codex login。"
+        case .unknown: return "已检测到 Codex CLI，但无法确认登录状态。"
+        }
+    }
+
+    // MARK: - Sending & Disclosure
+
+    static func recipientList(_ names: [String]) -> String {
+        names.map { $0 == "Custom API" ? "自定义接口" : $0 }.joined(separator: "、")
+    }
+
+    static func sendingText(capture: CaptureMode, targetApp: String?, recipients: [String],
+                            active: Bool, voiceLocal: Bool) -> String {
+        let voiceNote = voiceLocal ? "（语音仅留在本机）" : ""
+        let who = recipientList(recipients)
+        switch capture {
+        case .screen:
+            if recipients.isEmpty { return "屏幕画面、语音和应用文本均仅留在本机" }
+            if voiceLocal {
+                return active ? "正在发送屏幕画面和应用文本至 \(who)\(voiceNote)"
+                    : "提问时共享给 \(who)：屏幕画面和应用文本\(voiceNote)"
+            }
+            return active ? "正在发送屏幕画面、语音和应用文本至 \(who)"
+                : "提问时共享给 \(who)：屏幕画面、语音和应用文本"
+        case .app:
+            guard let app = targetApp, !app.isEmpty else { return "隐私模式：请在“设置 > 隐私”中选择要共享的应用" }
+            if recipients.isEmpty { return "隐私模式：仅共享 \(app)，且数据仅留在本机" }
+            return active ? "隐私模式：正在仅发送 \(app) 至 \(who)\(voiceNote)"
+                : "隐私模式：仅 \(app)，提问时共享给 \(who)\(voiceNote)"
+        }
+    }
+
+    static func disclosureText(recipients: [String], voiceLocal: Bool, memoryOn: Bool) -> String {
+        let who = recipientList(recipients)
+        let base: String
+        if recipients.isEmpty {
+            base = "Freefall 运行时仅在本机读取你的屏幕、语音及当前应用文本，不发送到云端。"
+        } else if voiceLocal {
+            base = "Freefall 运行时会将你的屏幕和当前应用文本发送至 \(who)。你的语音仅留在本机。"
+        } else {
+            base = "Freefall 运行时会将你的屏幕、语音及当前应用文本发送至 \(who)。"
+        }
+        guard memoryOn else { return base }
+        return base + (recipients.isEmpty
+                       ? " 任务记忆已开启，记录仅保存在本机 ~/.freefall。"
+                       : " 任务记忆已开启：请求会附带最近任务与偏好摘要（原文仅保存在 ~/.freefall）。")
+    }
+
+    static let privateModeHint = "隐私模式仅发送你指定的单个应用窗口，其余屏幕内容全部遮黑。"
+
+    // MARK: - Model Offer
+
+    static func modelOffer(_ offer: ModelChoice.Offer, provider: String) -> (title: String, note: String) {
+        let p = BrainLaunch.provider(named: provider)
+        let displayName = providerName(p.name)
+        let why = p.scripted
+            ? "当前为演示模式（Demo），仅展示计划步骤，不会真的点击或输入。"
+            : "\(displayName) 需要先配置 API 密钥才能工作。"
+        if let target = offer.provider {
+            if target == ChatGPTPlan.providerName {
+                return ("使用我的 ChatGPT 订阅", why + " 检测到本机 Codex CLI 已登录，可直接免密钥使用。")
+            }
+            let targetName = providerName(target)
+            return ("切换为 \(targetName)", why + " 你的 \(targetName) 密钥已保存。")
+        }
+        return ("前往配置模型与密钥", why + (p.scripted ? " 请选择真实模型开始使用。" : " 请在“设置 > 模型”中填入 API 密钥，或切换其他服务商。"))
+    }
+
+    // MARK: - Dynamic notices (shortcuts, reconnects, errors)
+
+    static func localizeNotice(_ text: String) -> String {
+        if text.contains("also switches the keyboard input source on this Mac") {
+            let parts = text.components(separatedBy: " also switches")
+            let key = parts.first ?? "⌃Space"
+            return "\(key) 与 macOS 切换输入法快捷键冲突，建议改用 ⌃⇧Space 或其他快捷键。"
+        }
+        if text.contains("is already used by another app") {
+            let parts = text.components(separatedBy: " is already used")
+            let key = parts.first ?? "该快捷键"
+            return "\(key) 已被其他应用占用，请更换快捷键。"
+        }
+        if text.hasPrefix("Freefall is connected to the brain again") {
+            return "Freefall 已重新连接到本地大脑。如果刚才有任务中断，请重新发送。"
+        }
+        if text.hasPrefix("Starting the brain") {
+            return "正在启动本地大脑…"
+        }
+        if text.hasPrefix("Using the brain already running at ") {
+            return "正在连接已运行的本地大脑服务（外部启动的大脑使用其自身的环境变量）。"
+        }
+        return text
     }
 }
 

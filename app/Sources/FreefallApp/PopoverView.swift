@@ -67,7 +67,7 @@ struct PopoverView: View {
             } else {
                 ProgressView().controlSize(.mini)
             }
-            Text(note).font(T.callout).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(L10n.localizeNotice(note)).font(T.callout).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
             if failed { Button(zh("Retry")) { state.connect() }.buttonStyle(LinkButton()) }
@@ -78,15 +78,16 @@ struct PopoverView: View {
     /// The selected model cannot do real work (the Demo model, or no key):
     /// say so plainly and offer one click to a model that can.
     func modelOffer(_ offer: ModelChoice.Offer) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let localized = L10n.modelOffer(offer, provider: state.provider)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(P.hold)
-                Text(offer.note).font(T.callout).foregroundStyle(P.ink).fixedSize(horizontal: false, vertical: true)
+                Text(localized.note).font(T.callout).foregroundStyle(P.ink).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
             HStack(spacing: 10) {
-                Button(offer.title) { if !state.acceptModelOffer() { openSettings() } }.buttonStyle(PrimaryButton())
+                Button(localized.title) { if !state.acceptModelOffer() { openSettings() } }.buttonStyle(PrimaryButton())
                 if offer.provider != nil {
                     Button(zh("Other models")) { openSettings() }.buttonStyle(LinkButton())
                 }
@@ -103,7 +104,7 @@ struct PopoverView: View {
     var sending: some View {
         HStack(spacing: 6) {
             Circle().fill(P.canopy).frame(width: 6, height: 6)
-            Text(state.sendingText).font(T.callout).foregroundStyle(P.ink2).lineLimit(2)
+            Text(L10n.sendingText(capture: state.captureMode, targetApp: state.sharedApp, recipients: state.recipients(includeLive: state.live), active: state.menuBarActivity.isActive, voiceLocal: state.voiceStaysLocal)).font(T.callout).foregroundStyle(P.ink2).lineLimit(2)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
@@ -175,7 +176,7 @@ struct PopoverView: View {
     func shortcutNotice(_ note: String, dismissable: Bool) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "keyboard").font(.system(size: 10)).foregroundStyle(P.hold)
-            Text(note).font(T.caption).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(L10n.localizeNotice(note)).font(T.caption).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if dismissable {
                 Button(zh("OK")) { state.talkMovedNote = nil }.buttonStyle(LinkButton())
@@ -229,7 +230,7 @@ struct PopoverView: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(text: state.answerIsProblem ? zh("What happened") : zh("Answer"),
                           trailing: AnyView(Button(zh("Dismiss")) { state.answer = nil }.buttonStyle(LinkButton())))
-            Text(text).font(T.body).foregroundStyle(P.ink).lineLimit(6).textSelection(.enabled)
+            Text(state.answerIsProblem ? L10n.localizeNotice(text) : text).font(T.body).foregroundStyle(P.ink).lineLimit(6).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Button(zh("Copy")) { state.copyAnswer() }.buttonStyle(SecondaryButton())

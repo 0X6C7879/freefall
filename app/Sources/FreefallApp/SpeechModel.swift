@@ -175,7 +175,7 @@ struct SpeechRecognitionSection: View {
 
     var note: String {
         state.speechModel.isEmpty
-            ? "Your voice goes to a cloud service. Download a model below (from Hugging Face) to transcribe on this Mac instead, with no key."
-            : "Used for the talk keys. Your voice stays on this Mac; the text of what you say still goes to your model. Live mode stays off while a model here is in use, because it streams your voice to its model."
+            ? "语音将发送至云端识别。你也可以在下方下载离线语音模型，在本机免费识别（无需密钥）。"
+            : "当前语音仅在本机转文字，只有识别后的文本会发给所选模型；使用本机语音模型时 Live 模式会自动关闭。"
     }
 }
