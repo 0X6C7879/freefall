@@ -89,6 +89,8 @@ public final class BuddyModel: ObservableObject {
 
     /// How long Guide ink and points stay up (seconds), fading at the end.
     public static let guideInkSeconds = 6.0
+    /// Optional UI localizer hook (set by FreefallApp; identity in tests).
+    public static var localizeText: (String) -> String = { $0 }
 
     @Published public var state: BuddyState = .idle
     @Published public var labelText: String = ""
@@ -135,7 +137,8 @@ public final class BuddyModel: ObservableObject {
     public func set(state s: BuddyState, text: String? = nil) {
         let changed = s != state
         state = s
-        labelText = text ?? s.word
+        let raw = text ?? s.word
+        labelText = raw.isEmpty ? "" : Self.localizeText(raw)
         if changed {
             lastStateChange = Self.now
             Announcer.shared.announce("Freefall is \(labelText.isEmpty ? "idle" : labelText)")

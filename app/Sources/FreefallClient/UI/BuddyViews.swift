@@ -224,12 +224,12 @@ public struct ConfirmPill: View {
             }
             .frame(width: 22, height: 22)
             Text(summary).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink).lineLimit(1)
-            Text("in \(secs) s").font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
+            Text(BuddyModel.localizeText("in \(secs) s")).font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
             Rectangle().fill(Theme.Palette.hairlineStrong).frame(width: 0.5, height: 18)
-            Button("Cancel", action: onCancel)
+            Button(BuddyModel.localizeText("Cancel"), action: onCancel)
                 .buttonStyle(PillTextButton(color: Theme.Palette.ink, filled: true))
                 .keyboardShortcut(.cancelAction)
-            Button("Now", action: onApprove)
+            Button(BuddyModel.localizeText("Now"), action: onApprove)
                 .buttonStyle(PillTextButton(color: Theme.Palette.canopy, filled: false))
                 .keyboardShortcut(.defaultAction)
         }

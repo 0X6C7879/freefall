@@ -433,6 +433,43 @@ enum L10n {
         }
         return text
     }
+
+    // MARK: - Floating Drop arrow overlay pill
+
+    static func localizeOverlayText(_ text: String) -> String {
+        let exact: [String: String] = [
+            "Listening": "聆听中",
+            "Thinking": "思考中",
+            "Working": "执行中",
+            "Waiting": "等待确认",
+            "Waiting for you": "等待确认",
+            "Paused": "已暂停",
+            "Done": "已完成",
+            "Error": "出错",
+            "Cancel": "取消",
+            "Now": "立即执行",
+            "Voice stays on this Mac: Live is off": "已开启本机语音，无法开启实时对话",
+            "No brain to talk to: Live is off": "未连接本地大脑，实时对话已关闭",
+            "Microphone unavailable": "麦克风不可用",
+            "Blocked for safety": "出于安全策略已拦截",
+            "Blocked by another app": "被其他应用遮挡或拦截",
+            "Reconnected": "已重新连接",
+            "Stopped": "已停止",
+            "Starting": "启动中",
+        ]
+        if let hit = exact[text] { return hit }
+        if text.hasPrefix("in "), text.hasSuffix(" s") {
+            let num = text.dropFirst(3).dropLast(2)
+            return "\(num) 秒后"
+        }
+        if text.hasPrefix("Reconnecting") {
+            return "正在重连本地大脑…"
+        }
+        if text.contains("needs a key") {
+            return "请先配置 API 密钥"
+        }
+        return localizeNotice(text)
+    }
 }
 
 /// Shorthand for localized Chinese UI strings with English fallback.
