@@ -119,17 +119,17 @@ struct SpeechRecognitionSection: View {
     @StateObject private var models = SpeechModels()
 
     var body: some View {
-        Section(header: FormHeader("Speech recognition")) {
-            Picker("Understand speech with", selection: $state.speechModel) {
-                Text("Cloud").tag("")
+        Section(header: FormHeader(zh("Speech recognition"))) {
+            Picker(zh("Understand speech with"), selection: $state.speechModel) {
+                Text(zh("Cloud")).tag("")
                 ForEach(LocalSpeechModel.all.filter { models.state($0.id) == .ready || $0.id == state.speechModel }) {
-                    Text($0.name + " (on this Mac)").tag($0.id)
+                    Text($0.name + " (本机)").tag($0.id)
                 }
             }
             Text(note).font(T.callout).foregroundStyle(P.ink2)
         }
         .onAppear { models.refresh() }
-        Section(header: FormHeader("Models on this Mac")) {
+        Section(header: FormHeader(zh("Models on this Mac"))) {
             if models.available {
                 if models.needsRuntime {
                     Text("On-device speech is not part of this brain. Freefall.dmg includes it; for a source install with Python 3.12 or 3.13, run in the Freefall folder: make app")
@@ -152,15 +152,15 @@ struct SpeechRecognitionSection: View {
                 switch models.state(m.id) {
                 case .checking, .unavailable: ProgressView().controlSize(.small)
                 case .missing, .failed:
-                    Button("Download") { models.install(m.id) { state.speechModel = m.id } }
+                    Button(zh("Download")) { models.install(m.id) { state.speechModel = m.id } }
                         .disabled(models.working != nil || models.needsRuntime)
                 case .downloading(let p):
                     ProgressView(value: p).frame(width: 110)
                     Text("\(Int(p * 100)) %").font(T.mono.monospacedDigit()).foregroundStyle(P.ink2)
-                    Button("Cancel") { models.cancel() }
+                    Button(zh("Cancel")) { models.cancel() }
                 case .ready:
-                    if state.speechModel == m.id { Text("In use").font(T.caption).foregroundStyle(P.landed) }
-                    Button("Remove") {
+                    if state.speechModel == m.id { Text(zh("In use")).font(T.caption).foregroundStyle(P.landed) }
+                    Button(zh("Remove")) {
                         if state.speechModel == m.id { state.speechModel = "" }
                         models.remove(m.id)
                     }

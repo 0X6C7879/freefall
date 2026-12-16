@@ -27,7 +27,7 @@ struct HistoryView: View {
         for t in filtered {
             if cal.isDateInToday(t.started) { today.append(t) } else if cal.isDateInYesterday(t.started) { yesterday.append(t) } else { earlier.append(t) }
         }
-        return [("Today", today), ("Yesterday", yesterday), ("Earlier", earlier)].filter { !$0.1.isEmpty }
+        return [(zh("Today"), today), (zh("Yesterday"), yesterday), (zh("Earlier"), earlier)].filter { !$0.1.isEmpty }
     }
 
     static func detailTask(from tasks: [TaskRecord], matching query: String, selection: String?) -> TaskRecord? {
@@ -44,13 +44,13 @@ struct HistoryView: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .sidebar, prompt: "Search tasks")
+            .searchable(text: $query, placement: .sidebar, prompt: zh("Search tasks"))
             .navigationSplitViewColumnWidth(230)
         } detail: {
             if let t = Self.detailTask(from: state.tasks, matching: query, selection: selection) {
                 detail(t)
             } else {
-                Text(Self.searchTerm(query).isEmpty ? "No tasks yet" : "No tasks match your search").font(T.body).foregroundStyle(P.ink2)
+                Text(Self.searchTerm(query).isEmpty ? zh("No tasks yet") : zh("No tasks match your search")).font(T.body).foregroundStyle(P.ink2)
             }
         }
         .tint(P.canopy)
@@ -96,11 +96,11 @@ struct HistoryView: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    Button("Replay in Dry-run") {
+                    Button(zh("Replay in Dry-run")) {
                         state.mode = .dryRun
                         state.ask(t.title, replay: true)  // never remembered: the title may be model text
                     }.buttonStyle(SecondaryButton())
-                    Button("Copy log") {
+                    Button(zh("Copy log")) {
                         let log = t.steps.map { "\($0.line)\t\(String(format: "%.2f s", $0.totalMs / 1000))" }.joined(separator: "\n")
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(log, forType: .string)
@@ -122,7 +122,7 @@ struct HistoryView: View {
         return s
     }
 
-    static let clockNames = ["See", "Send", "Think", "Act", "App", "Check"]
+    static let clockNames = [zh("See"), zh("Send"), zh("Think"), zh("Act"), zh("App"), zh("Check")]
     static let clockColors: [Color] = [P.ink3, P.ink3.opacity(0.5), P.canopy, P.canopyHi.opacity(0.6), P.sky, P.sky.opacity(0.45)]
 
     var legend: some View {
@@ -135,7 +135,7 @@ struct HistoryView: View {
             }
             HStack(spacing: 4) {
                 Hatch().frame(width: 8, height: 8).clipShape(RoundedRectangle(cornerRadius: 2))
-                Text("Waited for you").font(T.caption).foregroundStyle(P.ink2)
+                Text(zh("Waited for you")).font(T.caption).foregroundStyle(P.ink2)
             }
         }
         .accessibilityHidden(true)

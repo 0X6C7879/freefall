@@ -15,6 +15,7 @@ public enum Disclosure {
         case "gemini", "gemini-live", "gemini-computer-use": return "Google"
         case "deepseek": return "DeepSeek"
         case "dashscope", "qwen", "qwen-omni": return "Alibaba Cloud"
+        case "openai-compatible": return "Custom API"
         default: return nil
         }
     }

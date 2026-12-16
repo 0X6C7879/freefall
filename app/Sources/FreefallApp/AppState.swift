@@ -153,6 +153,10 @@ final class AppState: ObservableObject {
     @Published var brainURL: String { didSet { defaults.set(brainURL, forKey: "brainURL") } }
     @Published var provider: String { didSet { defaults.set(provider, forKey: "provider") } }
     @Published var model: String { didSet { defaults.set(model, forKey: "model") } }
+    /// Per-vendor custom base URLs (passed as FREEFALL_<VENDOR>_BASE_URL to the local brain).
+    @Published var customBaseURLs: [String: String] { didSet { defaults.set(customBaseURLs, forKey: "customBaseURLs") } }
+    /// Allows non-loopback http:// custom base URLs (e.g. LAN gateways) via FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1.
+    @Published var allowCleartextBaseURL: Bool { didSet { defaults.set(allowCleartextBaseURL, forKey: "allowCleartextBaseURL") } }
     @Published var driveConsent: Bool { didSet { defaults.set(driveConsent, forKey: "driveConsent"); if !driveConsent && mode == .drive { mode = .background } } }
     /// Ask before sending, deleting, paying or entering credentials (default
     /// on). Off: Freefall never asks. Sent to the brain in session.create.
@@ -390,6 +394,8 @@ final class AppState: ObservableObject {
         brainURL = d.string(forKey: "brainURL") ?? Freefall.defaultBrainURL
         provider = d.string(forKey: "provider") ?? "OpenAI"
         model = d.string(forKey: "model") ?? "gpt-6-luna"
+        customBaseURLs = (d.dictionary(forKey: "customBaseURLs") as? [String: String]) ?? [:]
+        allowCleartextBaseURL = d.bool(forKey: "allowCleartextBaseURL")
         driveConsent = d.bool(forKey: "driveConsent")
         confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? true
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
@@ -444,6 +450,40 @@ final class AppState: ObservableObject {
     }
 
     var providerSpec: String { BrainLaunch.spec(provider: provider, model: model) }
+    var currentVendor: String { BrainLaunch.provider(named: provider).vendor }
+
+    var currentBaseURL: String {
+        get { customBaseURLs[currentVendor] ?? "" }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                customBaseURLs.removeValue(forKey: currentVendor)
+            } else {
+                customBaseURLs[currentVendor] = trimmed
+            }
+        }
+    }
+
+    var currentBaseURLNeedsCleartext: Bool {
+        let trimmed = currentBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), url.scheme?.lowercased() == "http", let host = url.host else { return false }
+        return !Disclosure.isLoopback(host: host)
+    }
+
+    /// Custom base URL overrides passed to the brain process we start.
+    var brainExtraEnv: [String: String] {
+        var env: [String: String] = [:]
+        for (vendor, raw) in customBaseURLs {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                env[BrainLaunch.baseURLEnvName(vendor: vendor)] = trimmed
+            }
+        }
+        if allowCleartextBaseURL {
+            env["FREEFALL_ALLOW_CLEARTEXT_BASE_URL"] = "1"
+        }
+        return env
+    }
 
     /// Voice flags for the brain we start (a brain someone else runs keeps its own).
     /// The voice is set to stay on this Mac: the Whisper server or a speech
@@ -486,6 +526,9 @@ final class AppState: ObservableObject {
     /// its config file); nil for the company's own API. The onboarding key
     /// check sends the key there, as the brain will.
     func brainBaseURL(vendor: String) -> String? {
+        if let saved = customBaseURLs[vendor]?.trimmingCharacters(in: .whitespacesAndNewlines), !saved.isEmpty {
+            return saved
+        }
         let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/freefall/config.toml")
         return Disclosure.baseURL(vendor: vendor, env: ProcessInfo.processInfo.environment,
                                   configText: try? String(contentsOf: config, encoding: .utf8))
@@ -643,7 +686,7 @@ final class AppState: ObservableObject {
         let accounts = self.keyAccountsForBrain
         let read = self.brainKeys
         self.brain.ensure(brainURL: url, providerSpec: self.providerSpec, arguments: self.brainArguments,
-                          keys: { read(accounts) }, done: done)
+                          extraEnv: self.brainExtraEnv, keys: { read(accounts) }, done: done)
     }
 
     /// No session can open (the brain did not start, for example after a
