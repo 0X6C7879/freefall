@@ -44,6 +44,7 @@ struct PopoverView: View {
             footer.padding(.horizontal, 14).padding(.vertical, 9)
         }
         .frame(width: 360)
+        .fixedSize(horizontal: false, vertical: true)
         .background(P.surface.opacity(Theme.Accessibility.reduceTransparency ? 1 : 0))
     }
 
@@ -54,7 +55,7 @@ struct PopoverView: View {
         case .unreachable: return (zh("Not reachable"), P.cutaway)
         case .connected:
             let s = state.menuBarActivity.displayLabel
-            return s == .idle ? (zh("Ready"), P.landed) : (s.word, s.dot)
+            return s == .idle ? (zh("Ready"), P.landed) : (L10n.buddyStateWord(s), s.dot)
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import FreefallClient
 import FreefallCore
 
 /// Centralized Chinese localization table for the macOS app.
@@ -320,6 +321,32 @@ enum L10n {
     }
 
     // MARK: - Sending & Disclosure
+
+    static func buddyStateWord(_ s: BuddyState) -> String {
+        switch s {
+        case .idle: return "就绪"
+        case .listening: return "聆听中"
+        case .thinking: return "思考中"
+        case .working: return "执行中"
+        case .waiting: return "等待确认"
+        case .done: return "已完成"
+        case .paused: return "已暂停"
+        case .error: return "出错"
+        }
+    }
+
+    static func menuBarTitle(capture: CaptureMode, targetApp: String?, recipients: [String], active: Bool) -> String {
+        let who = recipientList(recipients)
+        switch capture {
+        case .screen:
+            if recipients.isEmpty { return active ? "仅本机运行" : "仅本机" }
+            return active ? "共享屏幕 → \(who)" : who
+        case .app:
+            guard let app = targetApp, !app.isEmpty else { return "隐私模式" }
+            if recipients.isEmpty { return "隐私：\(app)" }
+            return active ? "\(app) → \(who)" : "隐私：\(app)"
+        }
+    }
 
     static func recipientList(_ names: [String]) -> String {
         names.map { $0 == "Custom API" ? "自定义接口" : $0 }.joined(separator: "、")

@@ -82,8 +82,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: PopoverView(
+        let popoverHost = NSHostingController(rootView: PopoverView(
             state: state, openSettings: { [weak self] in self?.show("settings") }, openHistory: { [weak self] in self?.show("history") }))
+        popoverHost.sizingOptions = .preferredContentSize
+        popover.contentViewController = popoverHost
 
         state.overlay.model.visible = state.showBuddy
         state.overlay.model.followPointer = state.followCursor
@@ -229,18 +231,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let activity = state.menuBarActivity
         b.image = StatusIcon.image(running: activity.isActive)
         let label = activity.displayLabel
-        let word = label == .idle ? "" : ", \(label.word)"
+        let word = label == .idle ? "" : "，\(L10n.buddyStateWord(label))"
         if state.status == .connected {
+            let recipients = state.recipients(includeLive: state.live)
+            let shortTitle = L10n.menuBarTitle(capture: state.captureMode, targetApp: state.sharedApp,
+                                               recipients: recipients, active: activity.isActive)
+            let fullTip = L10n.sendingText(capture: state.captureMode, targetApp: state.sharedApp,
+                                           recipients: recipients, active: activity.isActive,
+                                           voiceLocal: state.voiceStaysLocal)
             item.length = NSStatusItem.variableLength
             b.imagePosition = .imageLeading
-            b.title = " " + state.menuBarTitle
-            b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
-            b.setAccessibilityLabel("Freefall\(word). \(state.sendingText)")
+            b.title = shortTitle.isEmpty ? "" : " " + shortTitle
+            b.toolTip = "\(fullTip)。按住 \(state.companion.talk.display) 说话。"
+            b.setAccessibilityLabel("Freefall\(word)。\(fullTip)")
         } else {
             item.length = NSStatusItem.squareLength
             b.title = ""
             b.imagePosition = .imageOnly
-            b.toolTip = "Freefall: hold \(state.companion.talk.display) to talk. Not sending anything."
+            b.toolTip = "Freefall：按住 \(state.companion.talk.display) 说话，当前未发送任何数据。"
             b.setAccessibilityLabel("Freefall\(word)")
         }
     }
