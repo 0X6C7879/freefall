@@ -1,4 +1,9 @@
 {
   "schema": 1,
-  "keys": []
+  "keys": [
+    {
+      "id": "zh-2026-12",
+      "ed25519": "psl0ntrb5sfGwFzXRrqeHm53nMqIHVJC8poevyirOYs="
+    }
+  ]
 }

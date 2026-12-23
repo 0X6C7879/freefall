@@ -518,10 +518,13 @@ struct SettingsView: View {
             if let launchNote { Text(launchNote).font(T.callout).foregroundStyle(P.ink2) }
             Toggle(isOn: $state.updateDaily) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(zh("Check for updates once a day"))
-                    Text(zh("Asks GitHub for a newer signed release and only tells you; nothing downloads without your OK. Off: Freefall checks only when you pick Check for Updates in the menu-bar icon's right-click menu."))
+                    Text("每天自动检查更新")
+                    Text("每天检查一次你的 GitHub Releases 是否有已签名的新版本，仅弹窗提醒，未经你确认不会自动下载。也可右键菜单栏图标随时检查。")
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
+            }
+            LabeledContent("应用更新") {
+                Button("立即检查更新") { state.openUpdate() }
             }
         }
         .onAppear {
@@ -628,12 +631,12 @@ struct SettingsView: View {
                     }
                 }
             }
-            Section(header: FormHeader("Something not working?")) {
+            Section(header: FormHeader("遇到问题？")) {
                 HStack {
-                    Button("Copy a report") { reportNote = state.pasteboard.write(state.diagnosticReport()) ? "Copied" : "Could not copy" }
+                    Button("复制诊断报告") { reportNote = state.pasteboard.write(state.diagnosticReport()) ? "已复制" : "复制失败" }
                     if let reportNote { Text(reportNote).font(T.caption).foregroundStyle(P.ink2) }
                 }
-                Text(DiagnosticReport.contents).font(T.callout).foregroundStyle(P.ink2)
+                Text("复制包含版本、系统环境和最近连接状态的脱敏诊断信息（不含 API 密钥和屏幕内容）。").font(T.callout).foregroundStyle(P.ink2)
             }
         }
     }

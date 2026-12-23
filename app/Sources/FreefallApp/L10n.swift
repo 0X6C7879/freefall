@@ -20,6 +20,7 @@ enum L10n {
         "Quit": "退出",
         "Quit Freefall": "退出 Freefall",
         "Check for Updates…": "检查更新…",
+        "Check for Updates…": "检查更新…",
         "What Freefall sends": "Freefall 会发送哪些数据",
         "Before Freefall starts": "启动 Freefall 之前",
 

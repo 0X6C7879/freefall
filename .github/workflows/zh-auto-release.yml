@@ -1,0 +1,185 @@
+name: Sync Upstream & Release Freefall (zh-custom)
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: '即使上游没有新提交，也强制编译并发布新版本'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: zh-auto-release
+  cancel-in-progress: false
+
+jobs:
+  sync-and-release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout zh-custom
+        uses: actions/checkout@v4
+        with:
+          ref: zh-custom
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sync upstream/main into zh-custom
+        id: sync
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/walidboulanouar/freefall.git 2>/dev/null || \
+            git remote set-url upstream https://github.com/walidboulanouar/freefall.git
+          git fetch upstream main --tags
+
+          BEHIND=$(git rev-list --count HEAD..upstream/main)
+          echo "Commits behind upstream/main: $BEHIND"
+          if [ "$BEHIND" -eq 0 ] && [ "${{ github.event.inputs.force_build }}" != "true" ]; then
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            echo "Already up to date with upstream/main."
+            exit 0
+          fi
+
+          if [ "$BEHIND" -gt 0 ]; then
+            if ! git merge --no-edit upstream/main; then
+              CONFLICTS=$(git diff --name-only --diff-filter=U | sed 's/^/- `/' | sed 's/$/`/')
+              git merge --abort || true
+              gh issue create \
+                --title "自动同步上游冲突 ($(date +%Y-%m-%d))" \
+                --body "$(printf '自动合并 `upstream/main` 到 `zh-custom` 时发生冲突，本次自动发布已暂停。\n\n冲突文件：\n%s\n\n请在本地运行 `./scripts/sync-upstream.sh` 解决冲突并推送 `zh-custom`。' "$CONFLICTS")"
+              echo "should_build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
+
+      - name: Compute strictly newer SemVer (MAJOR.MINOR.PATCH)
+        id: ver
+        if: steps.sync.outputs.should_build == 'true'
+        run: |
+          python3 - << 'EOF'
+          import os, re, subprocess
+          from pathlib import Path
+
+          pyproject = Path("pyproject.toml").read_text()
+          m = re.search(r'^version\s*=\s*"(\d+)\.(\d+)\.(\d+)"', pyproject, re.M)
+          assert m, "Could not parse version in pyproject.toml"
+          cur = tuple(int(x) for x in m.groups())
+
+          tags = subprocess.check_output(["git", "tag", "-l", "v*.*.*"], text=True).splitlines()
+          max_tag = (0, 0, 0)
+          for t in tags:
+              tm = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", t.strip())
+              if tm:
+                  v = tuple(int(x) for x in tm.groups())
+                  if v > max_tag:
+                      max_tag = v
+
+          if cur <= max_tag:
+              next_v = (max_tag[0], max_tag[1], max_tag[2] + 1)
+          else:
+              next_v = cur
+          ver_str = f"{next_v[0]}.{next_v[1]}.{next_v[2]}"
+          print(f"Release version: {ver_str} (pyproject={cur}, max_tag={max_tag})")
+
+          # Sync version into pyproject.toml, src/freefall/__init__.py, and Info.plist
+          if next_v != cur:
+              Path("pyproject.toml").write_text(
+                  re.sub(r'^(version\s*=\s*")\d+\.\d+\.\d+(")', rf'\g<1>{ver_str}\2', pyproject, count=1, flags=re.M)
+              )
+              init_p = Path("src/freefall/__init__.py")
+              if init_p.exists():
+                  init_s = init_p.read_text()
+                  init_p.write_text(
+                      re.sub(r'^(__version__\s*=\s*")\d+\.\d+\.\d+(")', rf'\g<1>{ver_str}\2', init_s, count=1, flags=re.M)
+                  )
+          plist_p = Path("app/Resources/Freefall-Info.plist")
+          ps = plist_p.read_text()
+          ps = re.sub(
+              r'(<key>CFBundleShortVersionString</key>\s*<string>)[^<]+(</string>)',
+              rf'\g<1>{ver_str}\2', ps, count=1
+          )
+          plist_p.write_text(ps)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"version={ver_str}\n")
+              fh.write(f"tag=v{ver_str}\n")
+          EOF
+
+      - name: Import optional macOS signing certificate
+        id: cert
+        if: steps.sync.outputs.should_build == 'true' && env.MACOS_CERT_P12 != ''
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KC="$RUNNER_TEMP/freefall-ci.keychain-db"
+          KC_PASS="ci-temp-pass"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security list-keychain -d user -s "$KC"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC"
+          SIGN_ID=$(security find-identity -v -p codesigning "$KC" | awk -F'"' 'NR==1{print $2}')
+          echo "identity=$SIGN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Lint and build standalone DMG
+        if: steps.sync.outputs.should_build == 'true'
+        env:
+          FREEFALL_SIGN_IDENTITY: ${{ steps.cert.outputs.identity }}
+        run: |
+          set -euo pipefail
+          make ci-swift-lint
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip cryptography
+          make dmg
+
+      - name: Sign update manifest (Ed25519)
+        if: steps.sync.outputs.should_build == 'true'
+        env:
+          FREEFALL_UPDATE_SIGNING_KEY: ${{ secrets.FREEFALL_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          .venv/bin/python scripts/sign-update-manifest.py \
+            --version "${{ steps.ver.outputs.version }}" \
+            --repo "${{ github.repository }}" \
+            --dmg dist/Freefall.dmg \
+            --out-dir dist
+
+      - name: Push updated zh-custom branch and tag
+        if: steps.sync.outputs.should_build == 'true'
+        run: |
+          set -euo pipefail
+          git add pyproject.toml src/freefall/__init__.py app/Resources/Freefall-Info.plist
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: bump version to ${{ steps.ver.outputs.version }}"
+          fi
+          git push origin zh-custom
+          git tag -f "${{ steps.ver.outputs.tag }}"
+          git push origin "${{ steps.ver.outputs.tag }}" --force
+
+      - name: Publish GitHub Release
+        if: steps.sync.outputs.should_build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.ver.outputs.tag }}" \
+            dist/Freefall.dmg \
+            dist/freefall-update.json \
+            dist/freefall-update.json.sig \
+            dist/SHA256SUMS \
+            --title "Freefall 中文定制版 ${{ steps.ver.outputs.tag }}" \
+            --notes "自动同步官方上游并打包构建（支持应用内自动校验与一键升级）。"
