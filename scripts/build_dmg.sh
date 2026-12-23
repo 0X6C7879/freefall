@@ -114,7 +114,9 @@ ln -s /Applications "$ROOTDIR/Applications"
 hdiutil create -quiet -volname Freefall -srcfolder "$ROOTDIR" -fs APFS -format ULMO -ov "$DMG"
 rm -rf "$ROOTDIR"
 if [ -n "$IDENTITY" ]; then
-  codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+  TS_FLAG="--timestamp"
+  [ "${FREEFALL_SIGN_SELF_SIGNED:-0}" = "1" ] && TS_FLAG="--timestamp=none"
+  codesign --force "$TS_FLAG" --sign "$IDENTITY" "$DMG"
 fi
 if [ "$MODE" = notarize ]; then
   step "Notarize and staple the DMG"

@@ -654,7 +654,8 @@ def brain_entitlements(adhoc: bool, out_dir: Path) -> Path:
 def codesign_args(identity: str | None, entitlements: Path | None = None) -> list[str]:
     args = ["codesign", "--force", "--options", "runtime"]
     if identity:
-        args += ["--timestamp", "--sign", identity]
+        ts = "--timestamp=none" if os.environ.get("FREEFALL_SIGN_SELF_SIGNED") == "1" else "--timestamp"
+        args += [ts, "--sign", identity]
     else:
         args += ["--sign", "-"]
     if entitlements:
@@ -665,7 +666,8 @@ def codesign_args(identity: str | None, entitlements: Path | None = None) -> lis
 def sign(app: Path, identity: str | None, work: Path) -> None:
     brain = app / BRAIN_DIR
     libs, exes = macho_files(brain)
-    ents = brain_entitlements(identity is None, work)
+    self_signed = os.environ.get("FREEFALL_SIGN_SELF_SIGNED") == "1"
+    ents = brain_entitlements(identity is None or self_signed, work)
     for chunk in range(0, len(libs), 64):
         subprocess.run(
             codesign_args(identity) + [str(p) for p in libs[chunk : chunk + 64]],

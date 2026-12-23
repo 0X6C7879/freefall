@@ -118,12 +118,18 @@ jobs:
 
       - name: Import optional macOS signing certificate
         id: cert
-        if: steps.sync.outputs.should_build == 'true' && env.MACOS_CERT_P12 != ''
+        if: steps.sync.outputs.should_build == 'true'
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
           set -euo pipefail
+          if [ -z "$MACOS_CERT_P12" ]; then
+            echo "No MACOS_CERT_P12 secret set; using ad-hoc signing."
+            echo "identity=" >> "$GITHUB_OUTPUT"
+            echo "self_signed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           KC="$RUNNER_TEMP/freefall-ci.keychain-db"
           KC_PASS="ci-temp-pass"
           echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
@@ -131,15 +137,17 @@ jobs:
           security set-keychain-settings -lut 21600 "$KC"
           security unlock-keychain -p "$KC_PASS" "$KC"
           security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
-          security list-keychain -d user -s "$KC"
+          security list-keychain -d user -s "$KC" login.keychain-db
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC"
-          SIGN_ID=$(security find-identity -v -p codesigning "$KC" | awk -F'"' 'NR==1{print $2}')
+          SIGN_ID=$(security find-identity -p codesigning "$KC" | awk '/1\)/{print $2}')
           echo "identity=$SIGN_ID" >> "$GITHUB_OUTPUT"
+          echo "self_signed=1" >> "$GITHUB_OUTPUT"
 
       - name: Lint and build standalone DMG
         if: steps.sync.outputs.should_build == 'true'
         env:
-          FREEFALL_SIGN_IDENTITY: ${{ steps.cert.outputs.identity }}
+          FREEFALL_SIGN_ID: ${{ steps.cert.outputs.identity }}
+          FREEFALL_SIGN_SELF_SIGNED: ${{ steps.cert.outputs.self_signed }}
         run: |
           set -euo pipefail
           make ci-swift-lint
