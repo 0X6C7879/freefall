@@ -24,6 +24,7 @@ struct SettingsView: View {
     @ViewState var pane: Pane? = .general
     @StateObject var mic = MicrophonePermission()
     @StateObject var appNotes = AppNotesModel()
+    @ViewState var reportNote: String?
     @ViewState var noteApp = ""
     @ViewState var noteText = ""
     /// The app whose notes Remove is about to delete (asks first).
@@ -125,7 +126,7 @@ struct SettingsView: View {
             Toggle(isOn: $state.confirmRisky) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(zh("Ask before sending, deleting, paying or entering a password"))
-                    Text(zh("Everything else runs without asking. Off: Freefall never asks.")).font(T.callout).foregroundStyle(P.ink2)
+                    Text("关闭后，仅在退出应用或关闭窗口/标签页前询问确认。").font(T.callout).foregroundStyle(P.ink2)
                 }
             }
             Stepper(value: $state.countdown, in: 1...10) {
@@ -174,7 +175,7 @@ struct SettingsView: View {
                 HStack(spacing: 6) {
                     Picker("", selection: Binding(get: { state.provider }, set: { name in
                         state.provider = name
-                        state.model = BrainLaunch.provider(named: name).defaultModel
+                        state.model = ModelChoice.preselectedModel(provider: name)
                         if let acct = BrainLaunch.provider(named: name).keyAccount {
                             keyAccount = acct
                         }
@@ -234,6 +235,7 @@ struct SettingsView: View {
                     Text(zh("Could not save to Keychain. Try again.")).font(T.callout).foregroundStyle(.red)
                 }
             }
+            ModelPicksNote(provider: state.provider, model: state.model)
             ChatGPTPlanRow(state: state)
         }
     }
@@ -332,15 +334,25 @@ struct SettingsView: View {
             Section(header: FormHeader(zh("What the model sees"))) {
                 Toggle(zh("Let the model see Freefall"), isOn: $state.letModelSeeFreefall)
                 Text(zh("Off: the buddy, pills and popover are hidden from screen capture.")).font(T.callout).foregroundStyle(P.ink2)
+                Toggle("隐藏密码管理器窗口", isOn: $state.hidePasswordManagers)
+                Text("开启后，1Password、Bitwarden、KeePassXC、钥匙串访问、系统「密码」及密码输入弹窗在每一帧截屏中都会自动涂黑（浏览器扩展弹窗暂不覆盖）。")
+                    .font(T.callout).foregroundStyle(P.ink2)
             }
             memorySection
             appNotesSection
             Section(header: FormHeader(zh("Permissions"))) {
-                permissionRow(zh("Screen Recording"), CGPreflightScreenCaptureAccess()) {
+                let granted = state.currentPermissions()
+                permissionRow(zh("Screen Recording"), granted.screenRecordingWorks) {
                     PermissionsModel.open("Privacy_ScreenCapture")
                 }
-                permissionRow(zh("Accessibility"), AXIsProcessTrusted()) {
+                permissionRow(zh("Accessibility"), granted.accessibility) {
                     PermissionsModel.open("Privacy_Accessibility")
+                }
+                if let note = ControlPermission.note() {
+                    Text(L10n.localizeNotice(note)).font(T.callout).foregroundStyle(P.ink2)
+                }
+                if let stale = InputReadiness.staleGrantNote(granted) {
+                    Text(L10n.localizeNotice(stale)).font(T.callout).foregroundStyle(P.ink2)
                 }
                 permissionRow(zh("Microphone"), mic.status == .authorized,
                               button: mic.status == .notDetermined ? zh("Allow") : zh("Open")) {
@@ -428,6 +440,11 @@ struct SettingsView: View {
                         Text(zh("Voice stays on this Mac"))
                         Text("使用本机 Whisper 服务（\(BrainLaunch.Voice.localURL)）进行语音转文字，不发送到云端。文字指令仍会发给你选择的模型；开启时 Live 模式自动关闭。")
                             .font(T.callout).foregroundStyle(P.ink2)
+                        if let m = LocalSpeechModel.named(state.speechModel) {
+                            // The model wins over this switch, so off here does not mean Live can start.
+                            Text("\(m.name) is picked below, in Speech recognition. Live mode stays off while it is, even with this switch off.")
+                                .font(T.callout).foregroundStyle(P.ink2)
+                        }
                     }
                 }
                 Picker(zh("Language"), selection: Binding(get: { state.voiceLanguage }, set: { code in
@@ -610,6 +627,13 @@ struct SettingsView: View {
                         Text("版本 \(Freefall.version) · 支持自定义 Base URL 与任意 OpenAI 兼容模型").font(T.callout).foregroundStyle(P.ink2)
                     }
                 }
+            }
+            Section(header: FormHeader("Something not working?")) {
+                HStack {
+                    Button("Copy a report") { reportNote = state.pasteboard.write(state.diagnosticReport()) ? "Copied" : "Could not copy" }
+                    if let reportNote { Text(reportNote).font(T.caption).foregroundStyle(P.ink2) }
+                }
+                Text(DiagnosticReport.contents).font(T.callout).foregroundStyle(P.ink2)
             }
         }
     }

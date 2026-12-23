@@ -13,6 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from coarse_clock import as_windows_clock
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "bench_speed.py"
 pytestmark = pytest.mark.skipif(not SCRIPT.exists(), reason="needs scripts/bench_speed.py")
@@ -116,9 +118,15 @@ def test_table_reports_p50_p95_and_success(bench):
     assert row == "| answer | 510 / 519 | 810 / 819 | - | - | 2000 / 2000 | 2500 / 2590 | 1.0 | 2.5 | 1/2 |"
 
 
-def test_trace_runs_offline_through_the_real_wire(bench, tmp_path, monkeypatch):
+@pytest.mark.parametrize("clock", ["fine", "windows"])
+def test_trace_runs_offline_through_the_real_wire(bench, tmp_path, monkeypatch, clock):
     """One run per scenario, fast stand-in latencies: every clock is measured
-    from the end of speech and in order; the instant scroll needs no planner."""
+    from the end of speech and in order; the instant scroll needs no planner.
+    "In order" allows equal readings: the first feedback can come within the
+    same millisecond, or the same 15.6 ms Windows clock tick, as the endpoint
+    (the Windows runner read endpoint 548 ms and feedback 548 ms)."""
+    if clock == "windows":
+        as_windows_clock(monkeypatch)
     # The bench drops API keys and sets the fake provider's timings for its
     # process: give it a copy so the rest of the suite sees the old values.
     monkeypatch.setattr(os, "environ", os.environ.copy())
@@ -135,8 +143,8 @@ def test_trace_runs_offline_through_the_real_wire(bench, tmp_path, monkeypatch):
     search, answer, scroll = results["search"][0], results["answer"][0], results["scroll"][0]
     for r in (search, answer, scroll):
         assert r["ok"], r
-        assert 0 < r["endpoint_ms"] < r["feedback_ms"] <= r["done_ms"], r
-    assert search["feedback_ms"] < search["action_ms"] and search["planner_turns"] >= 1
+        assert 0 < r["endpoint_ms"] <= r["feedback_ms"] <= r["done_ms"], r
+    assert search["feedback_ms"] <= search["action_ms"] and search["planner_turns"] >= 1
     assert answer["action_ms"] is None and answer["feedback_ms"] <= answer["answer_ms"]
     assert scroll["planner_turns"] == 0 and scroll["action_ms"] is not None
     click = results["click"][0]
@@ -176,3 +184,30 @@ def test_a_busy_screen_counts_frames_and_skips_uploads_the_table_answers(bench, 
     assert r["planner_frames"] >= 1 and r["model_frames"] == r["planner_frames"] + r["decider_frames"]
     assert r["replans_skipped"] >= 1, r
     assert FakeProvider.stream is stream and FakeDecider.decide is decide
+
+
+def test_every_result_file_says_it_is_a_simulator_run_with_a_stub_model(bench):
+    fake = bench.run_label(dict(planner="fake", ttft_ms=1200, decide_ms=400, stt_ms=300))
+    assert fake["kind"] == "simulator" and fake["not_a_real_model_run"] is True
+    assert (fake["model"], fake["planner"], fake["stub_delay_ms"]) == ("stub", "fake:scripted", 1200.0)
+    assert (fake["stub_decider_ms"], fake["stub_stt_ms"]) == (400.0, 300.0)
+    assert "not the speed of any model" in fake["measures"]
+    # Files recorded before --planner existed ran the scripted stand-in.
+    assert bench.run_label(dict(ttft_ms=1200, decide_ms=400, stt_ms=300)) == fake
+    codex = bench.run_label(dict(planner="codex-stub", ttft_ms=1200, decide_ms=400, stt_ms=300))
+    assert (codex["model"], codex["planner"], codex["stub_delay_ms"]) == ("stub", "codex-stub", 0.0)
+    replay = bench.run_label(dict(replay=True, ttft_ms=1200))
+    assert (replay["kind"], replay["model"], replay["stub_delay_ms"]) == ("simulator", "none", None)
+    assert replay["not_a_real_model_run"] is True
+
+
+def test_a_new_run_writes_the_simulator_fields_at_the_top_of_its_file(bench, tmp_path, monkeypatch):
+    import json
+
+    argv = ["bench_speed.py", "--replay", "--runs", "1", "--label", "t", "--scratch", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert bench.main() == 0
+    data = json.loads((tmp_path / "endpoint-result-t.json").read_text())
+    assert list(data)[:2] == ["kind", "not_a_real_model_run"]
+    assert {k: data[k] for k in bench.run_label(data["args"])} == bench.run_label(data["args"])
+    assert data["results"] and "scratch" not in data["args"]
